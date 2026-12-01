@@ -32,10 +32,13 @@ Wants=network-online.target
 
 [Service]
 User=netmap
-ExecStart=/usr/local/bin/netmap -listen :$PORT -data /var/lib/netmap -open=false
+ExecStart=/opt/netmap/netmap -listen :$PORT -data /var/lib/netmap -open=false
 StateDirectory=netmap
 StateDirectoryMode=0700
-Restart=on-failure
+Restart=always
+RestartSec=2
+# Netmap updates itself: it replaces /opt/netmap/netmap, exits, and systemd starts the new one.
+ReadWritePaths=/opt/netmap
 NoNewPrivileges=true
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW
@@ -78,7 +81,9 @@ else
   pct exec "$CTID" -- useradd --system --home /var/lib/netmap --shell /usr/sbin/nologin netmap
 fi
 
-pct push "$CTID" "$BIN" /usr/local/bin/netmap --perms 0755
+pct exec "$CTID" -- install -d -o netmap -g netmap -m 0755 /opt/netmap
+pct push "$CTID" "$BIN" /opt/netmap/netmap --perms 0755
+pct exec "$CTID" -- bash -c "chown netmap:netmap /opt/netmap/netmap; rm -f /usr/local/bin/netmap"
 unit > /tmp/netmap.service
 pct push "$CTID" /tmp/netmap.service /etc/systemd/system/netmap.service
 rm -f /tmp/netmap.service

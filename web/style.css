@@ -175,3 +175,7 @@ textarea { resize: vertical; font-family: ui-monospace, Consolas, monospace; fon
   .rows .r.port, .rows .r.svc { grid-template-columns: 1fr 1fr; }
   .panel { top: auto; height: 60%; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+button.update { background: var(--up); border-color: var(--up); color: #fff; }
+.settings > * { min-width: 0; }
+.settings .chk { white-space: normal; align-items: flex-start; }

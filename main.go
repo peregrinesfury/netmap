@@ -40,6 +40,7 @@ type App struct {
 	checker   *Checker
 	discovery *Discovery
 	key       *KeyPair
+	updater   *Updater
 	ctx       context.Context
 }
 
@@ -82,6 +83,10 @@ func main() {
 		return
 	}
 
+	if startupTrial(*dataDir) {
+		relaunch() // this version kept failing after an update: the previous one is back
+	}
+
 	store, err := OpenStore(*dataDir, seedJSON)
 	if err != nil {
 		log.Fatal(err)
@@ -100,7 +105,16 @@ func main() {
 	app := &App{store: store, auth: auth, checker: NewChecker(store), discovery: &Discovery{}, key: key, ctx: ctx}
 	go app.checker.Run(ctx)
 
-	srv := &http.Server{Addr: *listen, Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *listen, ReadHeaderTimeout: 10 * time.Second}
+	app.updater = NewUpdater(*dataDir, func() {
+		time.Sleep(500 * time.Millisecond) // let the page get its answer
+		sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx) // free the port for the new version
+		relaunch()
+	})
+	go app.updater.Run(ctx)
+	srv.Handler = app.routes()
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatalf("can't listen on %s: %v", *listen, err)
@@ -171,6 +185,41 @@ func (app *App) routes() http.Handler {
 	mux.Handle("GET /api/info", app.private(app.handleInfo))
 	mux.Handle("GET /api/export.csv", app.private(app.handleCSV))
 	mux.Handle("POST /api/password", app.private(app.handlePassword))
+	mux.Handle("GET /api/update", app.private(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, app.updater.State())
+	}))
+	mux.Handle("POST /api/update/check", app.private(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		_ = app.updater.Check(ctx)
+		writeJSON(w, app.updater.State())
+	}))
+	mux.Handle("POST /api/update/testing", app.private(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Testing bool }
+		if err := readJSON(r, &body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		app.updater.SetTesting(body.Testing)
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		_ = app.updater.Check(ctx)
+		writeJSON(w, app.updater.State())
+	}))
+	mux.Handle("POST /api/update/install", app.private(func(w http.ResponseWriter, r *http.Request) {
+		if err := app.updater.Install(app.ctx); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	mux.Handle("POST /api/update/rollback", app.private(func(w http.ResponseWriter, r *http.Request) {
+		if err := app.updater.Rollback(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
 	return mux
 }
 

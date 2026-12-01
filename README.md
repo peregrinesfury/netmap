@@ -43,6 +43,26 @@ netmap -reset-password                          # forgot the password: choose a 
 netmap -version
 ```
 
+## Updating itself
+
+Netmap works like Eyrie here. A minute after it starts, and every 6 hours after that, it checks GitHub for a newer build.
+When there is one, an **Update to …** button appears at the top. It goes to **Settings > Updates**, where **Install the update**:
+
+1. downloads the new program for this computer and checks it against `SHA256SUMS.txt`,
+2. keeps the current one as `netmap.previous` (`netmap.previous.exe` on Windows),
+3. restarts into the new one. If the new one keeps failing to start, the old one is put back.
+
+**Go back to the previous version** in the same box undoes an update. The map and inventory are untouched by updates.
+
+**Where builds come from.** Every merge to `main` publishes a release here, tagged `v<VERSION>-build.<n>`, and copies the finished files (no code) to the public [netmap-releases](https://github.com/peregrinesfury/netmap-releases) repo as a pre-release. Everyone updates from there, with no key.
+- **Testing** (tick *Get test builds*) takes every new build.
+- **Stable** (the default) only takes builds you promote: open the build in netmap-releases, click the pencil, untick **Set as a pre-release**, tick **Set as the latest release**, and save.
+
+Copying needs the `RELEASES_TOKEN` secret in this repo: a fine-grained token with **Contents: Read and write** on `netmap-releases` only.
+Until netmap-releases has a build, a copy with `github-token.txt` (a read-only key for this repo) in its data folder or next to the program updates from here instead.
+
+A copy built by hand (no build number) doesn't update itself. On Linux the installers put the program in `/opt/netmap`, owned by the service, so it can replace itself; systemd restarts it.
+
 ## Signing in and security
 
 - One password for the whole app, chosen on the first visit. Only a bcrypt hash is stored (`auth.json`). Sessions last 30 days; changing the password signs everyone else out.
@@ -67,7 +87,7 @@ GOOS=windows GOARCH=amd64 go build -o netmap.exe .     # Windows
 GOOS=linux   GOARCH=amd64 go build -o netmap-linux-amd64 .
 ```
 
-Every push builds Windows and Linux binaries (see the workflow's artifacts). Pushing a tag such as `v0.1.0` publishes them as a release.
+Every pull request builds Windows and Linux binaries (see the workflow run's artifacts). Every merge to `main` publishes them as a release (see *Updating itself*). The version is `VERSION` plus the build number.
 
 ## How it's built
 
@@ -75,5 +95,7 @@ Every push builds Windows and Linux binaries (see the workflow's artifacts). Pus
 - `store.go`: the data model and `data.json`.
 - `check.go`: status checks (TCP connect, then ping).
 - `discover.go`: subnet scan and ARP-table MAC lookup.
+- `update.go`: self-update from GitHub releases.
+- `vendor.go` and `oui.txt.gz`: MAC address maker lookup (rebuild with `tools/make-oui.py`).
 - `connect.go`: `.rdp` files, Netmap's SSH key and the browser SSH terminal (WebSocket to SSH).
 - `web/`: the page, plain HTML/CSS/JavaScript with no build step. The terminal is [xterm.js](https://xtermjs.org) (MIT), vendored in `web/vendor`.

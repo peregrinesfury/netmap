@@ -126,3 +126,24 @@ func TestRenameByMaker(t *testing.T) {
 		t.Error("renamed a device it shouldn't have")
 	}
 }
+
+func TestUpdatePick(t *testing.T) {
+	if buildNumber("0.2.0-build.17") != 17 || buildNumber("v0.2.0-build.3") != 3 || buildNumber("dev") != 0 || buildNumber("0.2.0-pr.abc1234") != 0 {
+		t.Fatal("buildNumber")
+	}
+	mk := func(tag string, pre bool, asset string) Release {
+		r := Release{Tag: tag, Prerelease: pre}
+		r.Assets = append(r.Assets, struct {
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		}{asset, "u"})
+		return r
+	}
+	rs := []Release{mk("v0.2.0-build.5", false, assetName()), mk("v0.2.0-build.9", true, assetName()), mk("v0.2.0-build.12", true, "other-file")}
+	if r := pick(rs, false); r == nil || r.Tag != "v0.2.0-build.5" {
+		t.Errorf("stable picked %+v", r)
+	}
+	if r := pick(rs, true); r == nil || r.Tag != "v0.2.0-build.9" {
+		t.Errorf("testing picked %+v", r)
+	}
+}

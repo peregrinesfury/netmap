@@ -79,6 +79,8 @@ async function boot() {
   await load();
   pollStatus();
   setInterval(pollStatus, 10000);
+  pollUpdate();
+  setInterval(pollUpdate, 5 * 60 * 1000);
 }
 function showLogin(setup) {
   $("#app").classList.add("hidden");
@@ -591,6 +593,7 @@ function addFound(f) {
 
 // ---------- settings ----------
 async function initSettings() {
+  pollUpdate();
   $("#setTitle").value = data.settings.title || "";
   $("#setSubnets").value = (data.settings.scanSubnets || []).join(", ");
   $("#setEvery").value = data.settings.checkSeconds || 60;
@@ -674,5 +677,62 @@ window.addEventListener("resize", () => { if (fit && $("#termDlg").open) fit.fit
 function closeTerminal() { try { sock?.close(); } catch (_) {} try { term?.dispose(); } catch (_) {} sock = term = fit = null; $("#termDlg").close(); }
 $("#termClose").addEventListener("click", closeTerminal);
 $("#termDlg").addEventListener("cancel", (e) => { e.preventDefault(); closeTerminal(); });
+
+// ---------- updates ----------
+let upd = null;
+function showUpdate(s) {
+  upd = s;
+  $("#updateBtn").classList.toggle("hidden", !s.available);
+  if (s.available) $("#updateBtn").textContent = "Update to " + s.available.version.replace(/^(\d+\.\d+\.\d+)-build\.(\d+)$/, "$1 (build $2)");
+  $("#updTesting").checked = !!s.testing;
+  $("#updTesting").disabled = !s.canUpdate;
+  $("#updCheck").disabled = !s.canUpdate || !!s.busy;
+  $("#updInstall").classList.toggle("hidden", !s.available);
+  $("#updInstall").disabled = !!s.busy;
+  $("#updRollback").classList.toggle("hidden", !s.hasPrevious);
+  let msg = `You have Netmap ${s.current}. `;
+  if (!s.canUpdate) msg += "This copy was built by hand, so it doesn't update itself.";
+  else if (s.busy) msg += s.busy + "…";
+  else if (s.error) msg += "Last check: " + s.error + ".";
+  else if (s.available) msg += `Version ${s.available.version} is ready.`;
+  else if (s.checked && new Date(s.checked).getFullYear() > 2000) msg += `It's up to date (checked ${new Date(s.checked).toLocaleString()}).`;
+  else msg += "It checks for updates a minute after it starts, then every 6 hours.";
+  $("#updStatus").textContent = msg;
+  const notes = s.available?.notes?.trim();
+  $("#updNotes").classList.toggle("hidden", !notes);
+  $("#updNotes").textContent = notes || "";
+}
+async function pollUpdate() { try { showUpdate(await api("GET", "api/update")); } catch (_) {} }
+$("#updateBtn").addEventListener("click", () => switchTab("settings"));
+$("#updCheck").addEventListener("click", async () => {
+  $("#updStatus").textContent = "Checking…";
+  try { showUpdate(await api("POST", "api/update/check")); } catch (e) { toast(e.message, true); }
+});
+$("#updTesting").addEventListener("change", async (e) => {
+  try { showUpdate(await api("POST", "api/update/testing", { testing: e.target.checked })); } catch (err) { toast(err.message, true); }
+});
+async function waitForRestart(from) {
+  $("#updStatus").textContent = "Restarting Netmap…";
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const a = await (await fetch("api/auth")).json();
+      if (a.version !== from) { location.reload(); return; }
+    } catch (_) {}
+  }
+  $("#updStatus").textContent = "Netmap hasn't come back yet. Refresh the page in a minute.";
+}
+$("#updInstall").addEventListener("click", async () => {
+  const from = upd?.current;
+  $("#updInstall").disabled = true;
+  $("#updStatus").textContent = "Downloading and checking the update…";
+  try { await api("POST", "api/update/install"); waitForRestart(from); }
+  catch (e) { $("#updInstall").disabled = false; $("#updStatus").textContent = "Couldn't update: " + e.message; }
+});
+$("#updRollback").addEventListener("click", async () => {
+  if (!confirm("Go back to the version you had before the last update?")) return;
+  const from = upd?.current;
+  try { await api("POST", "api/update/rollback"); waitForRestart(from); } catch (e) { toast(e.message, true); }
+});
 
 boot().catch((e) => toast(e.message, true));

@@ -11,7 +11,9 @@ BIN="${BIN:-$HERE/netmap-linux-$ARCH}"
 command -v ping >/dev/null || { apt-get update -qq && apt-get install -y -qq iputils-ping; }
 id netmap >/dev/null 2>&1 || useradd --system --home /var/lib/netmap --shell /usr/sbin/nologin netmap
 systemctl stop netmap 2>/dev/null || true
-install -m 0755 "$BIN" /usr/local/bin/netmap
+install -d -o netmap -g netmap -m 0755 /opt/netmap
+install -o netmap -g netmap -m 0755 "$BIN" /opt/netmap/netmap
+rm -f /usr/local/bin/netmap
 cat > /etc/systemd/system/netmap.service <<UNIT
 [Unit]
 Description=Netmap home network map
@@ -20,10 +22,13 @@ Wants=network-online.target
 
 [Service]
 User=netmap
-ExecStart=/usr/local/bin/netmap -listen :$PORT -data /var/lib/netmap -open=false
+ExecStart=/opt/netmap/netmap -listen :$PORT -data /var/lib/netmap -open=false
 StateDirectory=netmap
 StateDirectoryMode=0700
-Restart=on-failure
+Restart=always
+RestartSec=2
+# Netmap updates itself: it replaces /opt/netmap/netmap, exits, and systemd starts the new one.
+ReadWritePaths=/opt/netmap
 NoNewPrivileges=true
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW
