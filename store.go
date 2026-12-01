@@ -179,6 +179,7 @@ func (s *Store) normalize(d *Data) error {
 			dev.State = "live"
 		}
 		dev.MAC = normalizeMAC(dev.MAC)
+		renameByMaker(dev)
 		for j := range dev.Ports {
 			p := &dev.Ports[j]
 			p.Proto = strings.ToLower(p.Proto)
@@ -269,4 +270,29 @@ func (svc Service) Target(dev Device) (string, int) {
 		}
 	}
 	return host, port
+}
+
+// renameByMaker gives a device that is only named by its IP address (added by the first
+// test build's Discover) a name from its maker, such as "Ubiquiti .45", and a type guess.
+func renameByMaker(dev *Device) {
+	if dev.IP == "" || dev.Name != dev.IP || dev.MAC == "" {
+		return
+	}
+	v := Vendor(dev.MAC)
+	if v == "" {
+		return
+	}
+	short := v
+	if i := strings.Index(short, " ("); i > 0 {
+		short = short[:i]
+	}
+	if f := strings.Fields(short); len(f) > 2 {
+		short = strings.Join(f[:2], " ")
+	}
+	dev.Name = short + " ." + dev.IP[strings.LastIndex(dev.IP, ".")+1:]
+	if dev.Type == "" || dev.Type == "other" {
+		if t := vendorType(v); t != "" {
+			dev.Type = t
+		}
+	}
 }

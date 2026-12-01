@@ -110,3 +110,19 @@ func TestVendor(t *testing.T) {
 		t.Error("vendorType guesses wrong")
 	}
 }
+
+func TestRenameByMaker(t *testing.T) {
+	s, _ := OpenStore(t.TempDir(), []byte(`{"devices":[]}`))
+	_ = s.Replace(Data{Devices: []Device{
+		{Name: "192.168.1.45", IP: "192.168.1.45", MAC: "fc:ec:da:00:11:22", Type: "other"},
+		{Name: "192.168.1.46", IP: "192.168.1.46"},
+		{Name: "My AP", IP: "192.168.1.47", MAC: "fc:ec:da:00:11:23"},
+	}})
+	d := s.Get().Devices
+	if d[0].Name != "Ubiquiti .45" || d[0].Type != "ap" {
+		t.Errorf("got %q %q", d[0].Name, d[0].Type)
+	}
+	if d[1].Name != "192.168.1.46" || d[2].Name != "My AP" {
+		t.Error("renamed a device it shouldn't have")
+	}
+}

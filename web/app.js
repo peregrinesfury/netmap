@@ -178,13 +178,19 @@ function renderNodes() {
       h("rect", { class: "box", width: NODE_W, height: NODE_H, rx: 9 }),
       h("text", { class: "icon", x: 12, y: 25, text: (TYPES[d.type] || TYPES.other)[1] }),
       h("text", { x: 34, y: 23 }, trunc(d.name, 22)),
-      h("text", { class: "sub", x: 34, y: 42 }, d.ip || (d.state === "planned" ? "planned" : "no IP")),
+      h("text", { class: "sub", x: 34, y: 42 }, subLine(d)),
       h("circle", { class: st, cx: NODE_W - 13, cy: 14, r: 5.5 }),
       pub ? h("text", { class: "pub", x: NODE_W - 30, y: 50, text: "WAN" }) : null,
       h("title", { text: tooltip(d, st) }));
     g.addEventListener("pointerdown", (e) => startNodeDrag(e, d));
     nodes.append(g);
   }
+}
+// Second line of a box: the IP, or what's known about it when the name already is the IP.
+function subLine(d) {
+  if (!d.ip) return d.state === "planned" ? "planned" : "no IP";
+  if (d.name !== d.ip) return d.ip;
+  return trunc(maker(d) || d.mac || "unknown maker", 24);
 }
 function trunc(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 function tooltip(d, st) {
