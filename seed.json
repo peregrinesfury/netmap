@@ -1,0 +1,691 @@
+{
+ "version": 1,
+ "settings": {
+  "title": "Home network",
+  "scanSubnets": [
+   "192.168.1.0/24"
+  ],
+  "checkSeconds": 60
+ },
+ "devices": [
+  {
+   "id": "internet",
+   "name": "Internet",
+   "type": "internet",
+   "state": "live",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Internet",
+   "parent": "",
+   "model": "",
+   "location": "",
+   "notes": "Optimum residential connection.\nCloudflare DNS (all grey cloud, DNS only):\n- edge.riftkey.net: home IP, kept current by the DDNS task on the game NUC (moves to OPNsense in step 13)\n- hs.riftkey.net: Headscale\n- play.riftkey.net: game servers (planned)\n- watch.riftkey.net: Jellyfin (step 14, not before)",
+   "ports": [],
+   "services": [],
+   "x": 480,
+   "y": 0
+  },
+  {
+   "id": "optimum",
+   "name": "Optimum router",
+   "type": "router",
+   "state": "live",
+   "ip": "192.168.1.1",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "",
+   "location": "",
+   "notes": "ISP router. Only 2 LAN ports, and its Wi-Fi \"Rift_5G 5\" is what the house uses today.\nPort forwards live here until step 8 (M200 cutover), then it goes into bridge mode (or DMZ to the M200 if Optimum won't bridge) and its Wi-Fi turns off.\nCheck its DHCP pool starts at .50 so .2-.49 stay free for fixed addresses.\nTemporary forwards to close in step 9: RustDesk 21115-21117, and 7778/8888 unless Satisfactory is back.",
+   "ports": [
+    {
+     "number": 443,
+     "proto": "tcp",
+     "name": "Headscale (to its VM)",
+     "public": true
+    },
+    {
+     "number": 3478,
+     "proto": "udp",
+     "name": "Headscale STUN",
+     "public": true
+    },
+    {
+     "number": 7777,
+     "proto": "udp",
+     "name": "Dragonwilds",
+     "public": true
+    },
+    {
+     "number": 19132,
+     "proto": "udp",
+     "name": "Minecraft Bedrock",
+     "public": true
+    },
+    {
+     "number": 21115,
+     "proto": "tcp",
+     "name": "RustDesk (temporary)",
+     "public": true,
+     "to": 21117
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Router admin",
+     "url": "http://192.168.1.1",
+     "host": "",
+     "port": 0,
+     "user": ""
+    }
+   ],
+   "x": 480,
+   "y": 112
+  },
+  {
+   "id": "m200",
+   "name": "Firebox M200",
+   "type": "firewall",
+   "state": "planned",
+   "ip": "192.168.1.1",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "WatchGuard Firebox M200, Fireware Pro",
+   "location": "",
+   "notes": "Edge firewall from step 8 (stage A). Trusted 192.168.1.1/24, External on DHCP.\nSet up before cutover: DHCP pool from .50, game NUC reserved at .150, game forwards, Headscale 443 + 3478 (plus 80 if needed) to 192.168.1.22.\nEnd of life (June 2023): no security fixes, subscriptions expired. Optional retirement in step 19.\nIts address replaces the Optimum router's 192.168.1.1 at cutover.",
+   "ports": [],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Fireware Web UI",
+     "url": "https://192.168.1.1:8080",
+     "host": "",
+     "port": 0,
+     "user": ""
+    }
+   ],
+   "x": 780,
+   "y": 112
+  },
+  {
+   "id": "e3800",
+   "name": "HP E3800 switch",
+   "type": "switch",
+   "state": "planned",
+   "ip": "192.168.1.2",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "HP E3800 J9574A, 48x PoE+, 4x SFP+",
+   "location": "",
+   "notes": "Core switch. Step 4 (Part 1 of \"Setting up the E3800\" in the rollout checklist): reset, firmware, password, 192.168.1.2, SSH only, loop protection.\nPort plan: 1 uplink, 2 and 45 APs (PoE), 3-6 Proxmox nodes (NUC C on 3), 7 game NUC, 8-36 home, 37-44 smart devices (PoE), 46-48 disabled.\nConsole: 9600 8N1. Stage B moves its address to 10.10.10.2 (VLAN 10).",
+   "ports": [
+    {
+     "number": 22,
+     "proto": "tcp",
+     "name": "SSH",
+     "public": false
+    }
+   ],
+   "services": [
+    {
+     "kind": "ssh",
+     "name": "SSH",
+     "url": "",
+     "host": "",
+     "port": 22,
+     "user": "admin"
+    }
+   ],
+   "x": 480,
+   "y": 232
+  },
+  {
+   "id": "n100",
+   "name": "OPNsense (N100)",
+   "type": "firewall",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "N100 mini PC, 4x 2.5 GbE (to buy)",
+   "location": "",
+   "notes": "Inner firewall, stage B (step 13): routed, no NAT, on transit 10.99.0.0/30 behind the M200. M200 gets a static route for 10.10.0.0/16.\nVLANs: 10 Management 10.10.10.0/24, 20 Servers 10.10.20.0/24, 30 Home 10.10.30.0/24, 40 Games 10.10.40.0/24, 50 Smart 10.10.50.0/24, 60 DMZ 10.10.60.0/24.",
+   "ports": [],
+   "services": [],
+   "x": 780,
+   "y": 232
+  },
+  {
+   "id": "ap1",
+   "name": "U7 Pro AP 1",
+   "type": "ap",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "",
+   "location": "",
+   "notes": "UniFi U7 Pro on E3800 PoE port 2. Same Wi-Fi name and password as today (\"Rift_5G 5\") so everything moves over by itself. Needed before step 8.",
+   "ports": [],
+   "services": [],
+   "x": -40,
+   "y": 232
+  },
+  {
+   "id": "ap2",
+   "name": "U7 Pro AP 2",
+   "type": "ap",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "",
+   "location": "",
+   "notes": "UniFi U7 Pro on E3800 PoE port 45.",
+   "ports": [],
+   "services": [],
+   "x": -40,
+   "y": 112
+  },
+  {
+   "id": "gamenuc",
+   "name": "WoodFamily-NUC (game server)",
+   "type": "pc",
+   "state": "live",
+   "ip": "192.168.1.150",
+   "mac": "",
+   "hostname": "WoodFamily-NUC",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "Intel NUC, Core i5-8259U, 16 GB, 232 GB disk",
+   "location": "",
+   "notes": "Windows 11 Pro. Runs the game servers, the RustDesk server and Eyrie (the watchdog dashboard). Scripts in C:\\ServerStartup.\nOn Wi-Fi today, reserved at .150. Moves to Ethernet on E3800 port 7 / Games VLAN 40 in step 15.\nAudit 2026-11-24 (hardening in progress): servers run as the admin \"Remote\", RDP open to any address, very broad firewall rules, Hyper-V management open. Good: WinRM off, no sshd, RemoteRegistry off.\nHosts the Headscale VM in Hyper-V until it moves to NUC C (step 6).",
+   "ports": [
+    {
+     "number": 3389,
+     "proto": "tcp",
+     "name": "RDP (LAN only after hardening)",
+     "public": false
+    },
+    {
+     "number": 7777,
+     "proto": "udp",
+     "name": "RuneScape: Dragonwilds",
+     "public": true
+    },
+    {
+     "number": 19132,
+     "proto": "udp",
+     "name": "Minecraft Bedrock",
+     "public": true
+    },
+    {
+     "number": 21115,
+     "proto": "tcp",
+     "name": "RustDesk ID/relay (hbbs/hbbr)",
+     "public": true,
+     "to": 21119
+    },
+    {
+     "number": 21116,
+     "proto": "udp",
+     "name": "RustDesk ID",
+     "public": true
+    }
+   ],
+   "services": [
+    {
+     "kind": "rdp",
+     "name": "Remote Desktop",
+     "url": "",
+     "host": "",
+     "port": 3389,
+     "user": "Remote"
+    },
+    {
+     "kind": "rustdesk",
+     "name": "RustDesk",
+     "url": "192.168.1.150",
+     "host": "",
+     "port": 0,
+     "user": ""
+    }
+   ],
+   "x": 40,
+   "y": 352
+  },
+  {
+   "id": "hsvm",
+   "name": "Headscale VM (current)",
+   "type": "vm",
+   "state": "live",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "gamenuc",
+   "model": "",
+   "location": "",
+   "notes": "Ubuntu VM in Hyper-V on the game NUC, serving hs.riftkey.net. LAN IP not recorded yet: add it here so status checks work.\nRetire 1-2 weeks after the move to CT 101 on NUC C.",
+   "ports": [
+    {
+     "number": 443,
+     "proto": "tcp",
+     "name": "Headscale (own Let's Encrypt cert)",
+     "public": true
+    },
+    {
+     "number": 3478,
+     "proto": "udp",
+     "name": "embedded DERP STUN",
+     "public": true
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Health",
+     "url": "https://hs.riftkey.net/health",
+     "host": "",
+     "port": 0,
+     "user": ""
+    }
+   ],
+   "x": 40,
+   "y": 480
+  },
+  {
+   "id": "studiohawk",
+   "name": "Studio-Hawk",
+   "type": "pc",
+   "state": "live",
+   "ip": "",
+   "mac": "",
+   "hostname": "Studio-Hawk",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "",
+   "location": "",
+   "notes": "Jason's PC. Add its IP, or run Discover to fill it in. Home zone (VLAN 30) in stage B.",
+   "ports": [],
+   "services": [],
+   "x": -220,
+   "y": 352
+  },
+  {
+   "id": "nucc",
+   "name": "NUC C \u00b7 Proxmox",
+   "type": "server",
+   "state": "planned",
+   "ip": "192.168.1.20",
+   "mac": "",
+   "hostname": "nuc-c.home.arpa",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "Intel D34010WYKH, i3-4010U, S/N G6YK445003W8",
+   "location": "",
+   "notes": "First Proxmox node (step 5), E3800 port 3. Static IP set on the box. Also gets Proxmox Backup Server with the backup SSD (step 10).\nRAM and disk fitted: still to check.\nStage B: moves to 10.10.10.x (management VLAN).\nSwitch this to Live once Proxmox is installed.",
+   "ports": [
+    {
+     "number": 22,
+     "proto": "tcp",
+     "name": "SSH",
+     "public": false
+    },
+    {
+     "number": 8006,
+     "proto": "tcp",
+     "name": "Proxmox web UI",
+     "public": false
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Proxmox",
+     "url": "https://192.168.1.20:8006",
+     "host": "",
+     "port": 0,
+     "user": ""
+    },
+    {
+     "kind": "ssh",
+     "name": "SSH",
+     "url": "",
+     "host": "",
+     "port": 22,
+     "user": "root"
+    }
+   ],
+   "x": 480,
+   "y": 352
+  },
+  {
+   "id": "ha",
+   "name": "Home Assistant (VM 100)",
+   "type": "vm",
+   "state": "planned",
+   "ip": "192.168.1.21",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "nucc",
+   "model": "",
+   "location": "",
+   "notes": "HAOS VM 100 on NUC C. Static IP set in HA. Guide: https://claude.ai/artifact/6D7RBFSXRUcgPtTo5EbALL\nStage B: VLAN 20 (10.10.20.0/24). Zigbee/Z-Wave stick in step 16.",
+   "ports": [
+    {
+     "number": 8123,
+     "proto": "tcp",
+     "name": "Home Assistant",
+     "public": false
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Home Assistant",
+     "url": "http://192.168.1.21:8123",
+     "host": "",
+     "port": 0,
+     "user": ""
+    }
+   ],
+   "x": 270,
+   "y": 480
+  },
+  {
+   "id": "hslxc",
+   "name": "Headscale (CT 101)",
+   "type": "container",
+   "state": "planned",
+   "ip": "192.168.1.22",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "nucc",
+   "model": "",
+   "location": "",
+   "notes": "Unprivileged Debian LXC, 1 core / 512 MB / 4 GB. Same server_url, database and noise key as the VM, so devices don't re-register. Migration plan: https://claude.ai/artifact/QYD1DwkedqtB1kv1D2bn3B\nCheck .22 is free first.",
+   "ports": [
+    {
+     "number": 22,
+     "proto": "tcp",
+     "name": "SSH",
+     "public": false
+    },
+    {
+     "number": 443,
+     "proto": "tcp",
+     "name": "Headscale",
+     "public": true
+    },
+    {
+     "number": 3478,
+     "proto": "udp",
+     "name": "STUN",
+     "public": true
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Health",
+     "url": "https://hs.riftkey.net/health",
+     "host": "",
+     "port": 0,
+     "user": ""
+    },
+    {
+     "kind": "ssh",
+     "name": "SSH",
+     "url": "",
+     "host": "",
+     "port": 22,
+     "user": "root"
+    }
+   ],
+   "x": 490,
+   "y": 480
+  },
+  {
+   "id": "netmap",
+   "name": "Netmap (CT 102)",
+   "type": "container",
+   "state": "planned",
+   "ip": "192.168.1.23",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "nucc",
+   "model": "",
+   "location": "",
+   "notes": "This app. Proposed address: check .23 is free before installing.",
+   "ports": [
+    {
+     "number": 8090,
+     "proto": "tcp",
+     "name": "Netmap",
+     "public": false
+    }
+   ],
+   "services": [
+    {
+     "kind": "web",
+     "name": "Netmap",
+     "url": "http://192.168.1.23:8090",
+     "host": "",
+     "port": 0,
+     "user": ""
+    },
+    {
+     "kind": "ssh",
+     "name": "SSH",
+     "url": "",
+     "host": "",
+     "port": 22,
+     "user": "root"
+    }
+   ],
+   "x": 710,
+   "y": 480
+  },
+  {
+   "id": "nuca",
+   "name": "NUC A \u00b7 media",
+   "type": "server",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "NUC7i3BNK, i3-7100U, S/N G6BN835007W2",
+   "location": "",
+   "notes": "Media node: Jellyfin (Quick Sync) and Stalwart mail, both in the DMZ (VLAN 60). Step 10.",
+   "ports": [],
+   "services": [],
+   "x": 780,
+   "y": 352
+  },
+  {
+   "id": "nucb",
+   "name": "NUC B \u00b7 infra",
+   "type": "server",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "D34010WYKH, i3-4010U, S/N G6YK42100BS4",
+   "location": "",
+   "notes": "Infra node: Caddy, AdGuard Home, Uptime Kuma, UniFi Network Server. Steps 10-11.",
+   "ports": [],
+   "services": [],
+   "x": 1000,
+   "y": 352
+  },
+  {
+   "id": "nucd",
+   "name": "NUC D \u00b7 LLM",
+   "type": "server",
+   "state": "planned",
+   "ip": "",
+   "mac": "",
+   "hostname": "",
+   "zone": "Flat LAN (192.168.1.0/24)",
+   "parent": "",
+   "model": "NUC10i7FNK, i7-10710U, S/N G6FN20400EXF",
+   "location": "",
+   "notes": "LLM node: Ollama and Open WebUI (64 GB RAM kit on order). Backup Jellyfin host. Step 17.",
+   "ports": [],
+   "services": [],
+   "x": 1220,
+   "y": 352
+  }
+ ],
+ "links": [
+  {
+   "id": "internet-optimum",
+   "from": "internet",
+   "to": "optimum",
+   "label": "WAN",
+   "kind": "wan",
+   "planned": false
+  },
+  {
+   "id": "optimum-gamenuc",
+   "from": "optimum",
+   "to": "gamenuc",
+   "label": "Wi-Fi Rift_5G 5",
+   "kind": "wifi",
+   "planned": false
+  },
+  {
+   "id": "gamenuc-hsvm",
+   "from": "gamenuc",
+   "to": "hsvm",
+   "label": "Hyper-V",
+   "kind": "virtual",
+   "planned": false
+  },
+  {
+   "id": "optimum-m200",
+   "from": "optimum",
+   "to": "m200",
+   "label": "bridge mode, step 8",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "optimum-e3800",
+   "from": "optimum",
+   "to": "e3800",
+   "label": "port 1",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "m200-n100",
+   "from": "m200",
+   "to": "n100",
+   "label": "transit, stage B",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-ap1",
+   "from": "e3800",
+   "to": "ap1",
+   "label": "port 2",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-ap2",
+   "from": "e3800",
+   "to": "ap2",
+   "label": "port 45",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-nucc",
+   "from": "e3800",
+   "to": "nucc",
+   "label": "port 3",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-nuca",
+   "from": "e3800",
+   "to": "nuca",
+   "label": "",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-nucb",
+   "from": "e3800",
+   "to": "nucb",
+   "label": "",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-nucd",
+   "from": "e3800",
+   "to": "nucd",
+   "label": "",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "e3800-gamenuc",
+   "from": "e3800",
+   "to": "gamenuc",
+   "label": "port 7, step 15",
+   "kind": "ethernet",
+   "planned": true
+  },
+  {
+   "id": "nucc-ha",
+   "from": "nucc",
+   "to": "ha",
+   "label": "",
+   "kind": "virtual",
+   "planned": true
+  },
+  {
+   "id": "nucc-hslxc",
+   "from": "nucc",
+   "to": "hslxc",
+   "label": "",
+   "kind": "virtual",
+   "planned": true
+  },
+  {
+   "id": "nucc-netmap",
+   "from": "nucc",
+   "to": "netmap",
+   "label": "",
+   "kind": "virtual",
+   "planned": true
+  }
+ ]
+}

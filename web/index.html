@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netmap</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='8' r='5' fill='%234f8cff'/%3E%3Ccircle cx='24' cy='10' r='5' fill='%2334c38f'/%3E%3Ccircle cx='14' cy='24' r='5' fill='%23f2a93b'/%3E%3Cpath d='M8 8L24 10L14 24Z' stroke='%23888' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/xterm.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="loginForm" class="card">
+    <h1>Netmap</h1>
+    <p id="loginHint">Sign in</p>
+    <input id="loginPw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <input id="loginPw2" type="password" autocomplete="new-password" placeholder="Type it again" class="hidden">
+    <button type="submit" class="primary" id="loginBtn">Sign in</button>
+    <p id="loginErr" class="err"></p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="brand"><span class="logo"></span><span id="title">Netmap</span></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="map" class="on">Map</button>
+      <button data-tab="inventory">Inventory</button>
+      <button data-tab="discover">Discover</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+    <div class="topright">
+      <input id="search" type="search" placeholder="Search name, IP, MAC, port…">
+      <span id="summary" class="summary"></span>
+      <button id="updateBtn" class="update hidden" title="A new version of Netmap is ready">Update available</button>
+      <button id="addDevice" class="primary">+ Device</button>
+      <button id="logout" class="ghost" title="Sign out">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="tab-map" class="tab on">
+      <div class="maptools">
+        <button id="linkMode" title="Click one device, then another, to draw a cable between them">Draw link</button>
+        <button id="fit">Fit</button>
+        <label class="chk"><input type="checkbox" id="showPlanned" checked> Show planned</label>
+        <span class="hint" id="mapHint">Drag boxes to arrange. Drag the background to pan, scroll to zoom. Double-click a box to edit.</span>
+      </div>
+      <svg id="map" tabindex="0"><g id="viewport"><g id="zones"></g><g id="links"></g><g id="nodes"></g></g></svg>
+      <div class="legend">
+        <span><i class="dot up"></i>Up</span><span><i class="dot down"></i>Down</span><span><i class="dot unknown"></i>Not checked</span>
+        <span><i class="ln eth"></i>Cable</span><span><i class="ln wifi"></i>Wi-Fi</span><span><i class="ln virt"></i>VM / container</span><span><i class="ln plan"></i>Planned</span>
+      </div>
+    </section>
+
+    <section id="tab-inventory" class="tab">
+      <div class="maptools">
+        <label class="chk"><input type="checkbox" id="showPlanned2" checked> Show planned</label>
+        <a class="btn" href="api/export.csv">Export CSV</a>
+      </div>
+      <div class="tablewrap"><table id="inv" class="grid"></table></div>
+    </section>
+
+    <section id="tab-discover" class="tab">
+      <div class="card pad">
+        <h2>Find devices on the network</h2>
+        <p class="muted">Netmap pings every address in the range and knocks on common ports (SSH, web, RDP, Proxmox, Home Assistant, RustDesk…).
+          MAC addresses come from this computer's ARP table, so they only show for devices on the same network (VLAN) as Netmap.</p>
+        <form id="scanForm" class="row">
+          <input id="scanSubnet" placeholder="192.168.1.0/24" required>
+          <button class="primary" id="scanBtn">Scan</button>
+          <span id="scanProgress" class="muted"></span>
+        </form>
+        <div class="bar"><div id="scanBar"></div></div>
+        <div class="row" id="scanActions"></div>
+      </div>
+      <div class="tablewrap"><table id="found" class="grid"></table></div>
+    </section>
+
+    <section id="tab-settings" class="tab">
+      <div class="settings">
+        <form id="setForm" class="card pad">
+          <h2>General</h2>
+          <label>Name shown at the top<input id="setTitle"></label>
+          <label>Ranges Discover offers (comma separated)<input id="setSubnets" placeholder="192.168.1.0/24"></label>
+          <label>Check every (seconds)<input id="setEvery" type="number" min="15" step="5"></label>
+          <button class="primary">Save</button>
+        </form>
+        <div class="card pad">
+          <h2>Netmap's SSH key</h2>
+          <p class="muted">Add this line to <code>~/.ssh/authorized_keys</code> on a Linux box (or <code>administrators_authorized_keys</code> on Windows) and SSH opens without a password.
+            Without it, the terminal asks for the password each time. Passwords are never saved.</p>
+          <textarea id="pubkey" readonly rows="3"></textarea>
+          <button id="copyKey">Copy</button>
+        </div>
+        <div class="card pad">
+          <h2>Backup and restore</h2>
+          <p class="muted">Everything lives in one file, <code>data.json</code>. Netmap keeps the previous copy as <code>data.json.bak</code>.</p>
+          <div class="row">
+            <button id="exportJson">Download data.json</button>
+            <a class="btn" href="api/export.csv">Download CSV</a>
+            <label class="btn">Restore from file…<input id="importJson" type="file" accept=".json,application/json" hidden></label>
+          </div>
+        </div>
+        <form id="pwForm" class="card pad">
+          <h2>Change password</h2>
+          <input id="pwCur" type="password" placeholder="Current password" autocomplete="current-password" required>
+          <input id="pwNew" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" required>
+          <button class="primary">Change</button>
+          <p id="pwMsg" class="muted"></p>
+        </form>
+        <div class="card pad">
+          <h2>Updates</h2>
+          <p class="muted" id="updStatus">Checking…</p>
+          <label class="chk"><input type="checkbox" id="updTesting"> Get test builds (every new build, not just the ones marked stable)</label>
+          <div id="updNotes" class="notes hidden"></div>
+          <div class="row">
+            <button id="updCheck">Check now</button>
+            <button id="updInstall" class="primary hidden">Install the update</button>
+            <button id="updRollback" class="hidden">Go back to the previous version</button>
+          </div>
+        </div>
+        <p class="muted" id="about"></p>
+      </div>
+    </section>
+  </main>
+
+  <aside id="panel" class="panel hidden"></aside>
+</div>
+
+<dialog id="editDlg" class="dlg">
+  <form id="editForm" method="dialog">
+    <h2 id="editTitle">Device</h2>
+    <div class="cols">
+      <label>Name<input name="name" required></label>
+      <label>Type<select name="type"></select></label>
+      <label>State<select name="state"><option value="live">Live</option><option value="planned">Planned</option><option value="retired">Retired</option></select></label>
+      <label>IP address<input name="ip" placeholder="192.168.1.20"></label>
+      <label>MAC address<input name="mac" placeholder="aa:bb:cc:dd:ee:ff"></label>
+      <label>Hostname<input name="hostname"></label>
+      <label>Zone / VLAN<input name="zone" list="zoneList"></label>
+      <label>Runs on<select name="parent"></select></label>
+      <label>Model<input name="model"></label>
+      <label>Location<input name="location"></label>
+    </div>
+    <datalist id="zoneList"></datalist>
+    <h3>Ports <button type="button" id="addPort" class="small">+ Port</button></h3>
+    <div id="portRows" class="rows"></div>
+    <h3>Connect buttons <button type="button" id="addSvc" class="small">+ Connection</button></h3>
+    <p class="muted small">Web: the full address. SSH, RDP, VNC: user and port (the device's IP is used unless you set a host). RustDesk: the RustDesk ID.</p>
+    <div id="svcRows" class="rows"></div>
+    <label>Notes<textarea name="notes" rows="3"></textarea></label>
+    <div class="dlgbtns">
+      <button type="button" id="delDevice" class="danger">Delete</button>
+      <span class="grow"></span>
+      <button type="button" id="cancelEdit">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="linkDlg" class="dlg small">
+  <form id="linkForm" method="dialog">
+    <h2>Link</h2>
+    <p id="linkEnds" class="muted"></p>
+    <label>Label (port, speed…)<input name="label" placeholder="port 3"></label>
+    <label>Kind<select name="kind"><option value="ethernet">Cable</option><option value="wifi">Wi-Fi</option><option value="virtual">VM / container</option><option value="vpn">VPN / tailnet</option><option value="wan">Internet</option></select></label>
+    <label class="chk"><input type="checkbox" name="planned"> Planned</label>
+    <div class="dlgbtns">
+      <button type="button" id="delLink" class="danger">Delete</button>
+      <span class="grow"></span>
+      <button type="button" id="cancelLink">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="termDlg" class="dlg term">
+  <div class="termhead">
+    <strong id="termTitle">SSH</strong>
+    <span class="grow"></span>
+    <button type="button" id="termClose">Close</button>
+  </div>
+  <form id="termLogin" class="row">
+    <input id="termUser" placeholder="User" autocomplete="username">
+    <input id="termPw" type="password" placeholder="Password (blank = use Netmap's key)" autocomplete="current-password">
+    <button class="primary">Connect</button>
+  </form>
+  <div id="termBox"></div>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
