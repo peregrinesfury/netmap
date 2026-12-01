@@ -50,6 +50,7 @@ async function api(method, path, body) {
   return ct.includes("json") ? r.json() : null;
 }
 const dev = (id) => data.devices.find((d) => d.id === id);
+const maker = (d) => (d.mac && data.vendors && data.vendors[d.mac]) || "";
 function portText(p) { return `${p.number}${p.to ? "-" + p.to : ""}/${p.proto}`; }
 function ipKey(ip) { const p = (ip || "").split(".").map(Number); return p.length === 4 && p.every((n) => n >= 0) ? p.reduce((a, n) => a * 256 + n, 0) : Infinity; }
 function copy(text) { navigator.clipboard?.writeText(text).then(() => toast("Copied"), () => toast(text)); }
@@ -58,7 +59,7 @@ function visible(d) { return d.state !== "retired" && (showPlanned() || d.state 
 function matches(d, q) {
   if (!q) return true;
   q = q.toLowerCase();
-  const hay = [d.name, d.ip, d.mac, d.hostname, d.zone, d.model, d.location, d.notes, TYPES[d.type]?.[0],
+  const hay = [d.name, d.ip, d.mac, maker(d), d.hostname, d.zone, d.model, d.location, d.notes, TYPES[d.type]?.[0],
     ...(d.ports || []).map((p) => portText(p) + " " + (p.name || "")), ...(d.services || []).map((s) => s.name + " " + (s.url || ""))]
     .join(" ").toLowerCase();
   return hay.includes(q);
@@ -189,7 +190,7 @@ function trunc(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 function tooltip(d, st) {
   const lines = [d.name, (TYPES[d.type] || TYPES.other)[0]];
   if (d.ip) lines.push("IP " + d.ip);
-  if (d.mac) lines.push("MAC " + d.mac);
+  if (d.mac) lines.push("MAC " + d.mac + (maker(d) ? " (" + maker(d) + ")" : ""));
   lines.push("Status: " + ({ up: "up", down: "down", unknown: "not checked", planned: "planned" }[st]));
   if (status[d.id]?.rttMs) lines.push(`Reply in ${status[d.id].rttMs.toFixed(1)} ms`);
   return lines.join("\n");
@@ -335,7 +336,7 @@ function renderPanel() {
   const row = (k, v, mono) => { if (v) kv.append(h("dt", {}, k), h("dd", { class: mono ? "mono" : "" }, v)); };
   row("Type", (TYPES[d.type] || TYPES.other)[0]);
   row("Status", { up: `Up${s?.rttMs ? `, ${s.rttMs.toFixed(1)} ms` : ""}`, down: "Down" + (s?.lastUp && new Date(s.lastUp).getFullYear() > 2000 ? ` (last up ${new Date(s.lastUp).toLocaleString()})` : ""), unknown: d.ip ? "Not checked yet" : "No IP to check", planned: d.state === "retired" ? "Retired" : "Planned, not built yet" }[st]);
-  row("IP", d.ip, true); row("MAC", d.mac, true); row("Hostname", d.hostname, true);
+  row("IP", d.ip, true); row("MAC", d.mac, true); row("Maker", maker(d)); row("Hostname", d.hostname, true);
   row("Zone", d.zone); row("Model", d.model); row("Location", d.location);
   if (parent) kv.append(h("dt", {}, "Runs on"), h("dd", {}, h("a", { href: "#", onclick: (e) => { e.preventDefault(); select(parent.id); } }, parent.name)));
   if (children.length) kv.append(h("dt", {}, "Hosts"), h("dd", {}, ...children.map((c, i) => [i ? ", " : "", h("a", { href: "#", onclick: (e) => { e.preventDefault(); select(c.id); } }, c.name)])));
@@ -371,11 +372,11 @@ function renderPanel() {
 function renderInventory() {
   const q = $("#search").value.trim();
   const t = $("#inv"); t.textContent = "";
-  const cols = [["", "st"], ["Name", "name"], ["Type", "type"], ["IP", "ip"], ["MAC", "mac"], ["Zone", "zone"], ["Runs on", "parent"], ["Ports", "ports"], ["Connect", null]];
+  const cols = [["", "st"], ["Name", "name"], ["Type", "type"], ["IP", "ip"], ["MAC", "mac"], ["Maker", "maker"], ["Zone", "zone"], ["Runs on", "parent"], ["Ports", "ports"], ["Connect", null]];
   t.append(h("thead", {}, h("tr", {}, ...cols.map(([label, key]) => h("th", {
     onclick: key ? () => { sortDir = sortKey === key ? -sortDir : 1; sortKey = key; renderInventory(); } : null,
   }, label + (sortKey === key ? (sortDir > 0 ? " ▲" : " ▼") : ""))))));
-  const val = (d, k) => k === "ip" ? ipKey(d.ip) : k === "st" ? devState(d) : k === "parent" ? (dev(d.parent)?.name || "") : k === "ports" ? (d.ports || []).length : (d[k] || "").toLowerCase();
+  const val = (d, k) => k === "ip" ? ipKey(d.ip) : k === "st" ? devState(d) : k === "maker" ? maker(d).toLowerCase() : k === "parent" ? (dev(d.parent)?.name || "") : k === "ports" ? (d.ports || []).length : (d[k] || "").toLowerCase();
   const rows = data.devices.filter((d) => visible(d) && matches(d, q)).sort((a, b) => {
     const x = val(a, sortKey), y = val(b, sortKey);
     return (x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name)) * sortDir;
@@ -389,6 +390,7 @@ function renderInventory() {
       h("td", {}, (TYPES[d.type] || TYPES.other)[0]),
       h("td", { class: "mono" }, d.ip || ""),
       h("td", { class: "mono" }, d.mac || ""),
+      h("td", {}, maker(d)),
       h("td", {}, d.zone || ""),
       h("td", {}, dev(d.parent)?.name || ""),
       h("td", {}, h("div", { class: "chips" }, ...(d.ports || []).map((p) => h("span", { class: "chip" + (p.public ? " pub" : ""), title: p.name || "" }, portText(p))))),
@@ -531,7 +533,7 @@ function renderFound(s) {
   if (fillable.length) acts.append(h("button", { class: "primary", onclick: () => {
     fillable.forEach((f) => (byIP(f.ip).mac = f.mac)); save(true).then(() => renderFound(s)); toast(`Filled in ${fillable.length} MAC address(es)`);
   } }, `Fill in ${fillable.length} MAC address${fillable.length > 1 ? "es" : ""} for known devices`));
-  t.append(h("thead", {}, h("tr", {}, ...["IP", "MAC", "Name", "Open ports", "In Netmap", ""].map((c) => h("th", {}, c)))));
+  t.append(h("thead", {}, h("tr", {}, ...["IP", "MAC", "Maker", "Name", "Open ports", "In Netmap", ""].map((c) => h("th", {}, c)))));
   const tb = h("tbody");
   for (const f of s.found) {
     const known = byIP(f.ip), moved = !known && byMAC(f.mac);
@@ -547,7 +549,7 @@ function renderFound(s) {
       act = h("button", { class: "small primary", onclick: (e) => { e.stopPropagation(); addFound(f); } }, "Add");
     }
     tb.append(h("tr", { onclick: () => known && select(known.id) },
-      h("td", { class: "mono" }, f.ip), h("td", { class: "mono" }, f.mac || ""), h("td", {}, f.hostname || ""),
+      h("td", { class: "mono" }, f.ip), h("td", { class: "mono" }, f.mac || ""), h("td", {}, f.vendor || ""), h("td", {}, f.hostname || ""),
       h("td", {}, h("div", { class: "chips" }, ...(f.open || []).map((p) => h("span", { class: "chip" }, p)))),
       h("td", {}, what), h("td", {}, act)));
   }
@@ -556,23 +558,26 @@ function renderFound(s) {
 function guessFromPorts(open) {
   const has = (p) => open.includes(p);
   const services = [], ports = open.map((p) => ({ number: p, proto: "tcp", name: "" }));
-  let type = "other";
+  let type = "";
   if (has(8006)) { type = "server"; services.push({ kind: "web", name: "Proxmox", url: "" }); }
   if (has(8123)) { type = "vm"; services.push({ kind: "web", name: "Home Assistant", url: "" }); }
   if (has(3389)) { type = "pc"; services.push({ kind: "rdp", name: "Remote Desktop", port: 3389 }); }
   if (has(22)) services.push({ kind: "ssh", name: "SSH", port: 22, user: "" });
   if (has(443) && !services.some((s) => s.kind === "web")) services.push({ kind: "web", name: "Web admin", url: "" });
   else if (has(80) && !services.some((s) => s.kind === "web")) services.push({ kind: "web", name: "Web admin", url: "" });
-  return { type, services, ports };
+  return { type: type || "other", services, ports };
 }
 function addFound(f) {
   const g = guessFromPorts(f.open || []);
+  if (f.kind && g.type === "other") g.type = f.kind;
+  const short = (f.vendor || "").replace(/ \(.*\)$/, "").split(" ").slice(0, 2).join(" ");
+  const name = f.hostname ? f.hostname.split(".")[0] : `${short || "Device"} .${f.ip.split(".").pop()}`;
   for (const s of g.services) if (s.kind === "web") {
     const port = s.name === "Proxmox" ? 8006 : s.name === "Home Assistant" ? 8123 : (f.open.includes(443) ? 443 : 80);
     s.url = `${port === 80 || port === 8123 ? "http" : "https"}://${f.ip}${port === 80 || port === 443 ? "" : ":" + port}`;
   }
   const r = $("#map").getBoundingClientRect();
-  data.devices.push({ id: "", name: f.hostname ? f.hostname.split(".")[0] : f.ip, type: g.type, state: "live", ip: f.ip, mac: f.mac || "", hostname: f.hostname || "",
+  data.devices.push({ id: "", name, type: g.type, state: "live", ip: f.ip, mac: f.mac || "", hostname: f.hostname || "",
     zone: "", parent: "", model: "", location: "", notes: "Found by Discover " + new Date().toLocaleDateString(), ports: g.ports, services: g.services,
     x: Math.round(((r.width / 2 - view.x) / view.k + Math.random() * 200) / 8) * 8, y: Math.round(((r.height / 2 - view.y) / view.k + Math.random() * 120) / 8) * 8 });
   save(true).then(() => { refreshDiscover(); toast("Added. Drag it into place on the map."); });

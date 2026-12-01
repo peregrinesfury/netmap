@@ -25,6 +25,8 @@ type Found struct {
 	IP       string `json:"ip"`
 	MAC      string `json:"mac"`
 	Hostname string `json:"hostname"`
+	Vendor   string `json:"vendor"`
+	Kind     string `json:"kind"` // guessed device type
 	Open     []int  `json:"open"`
 }
 
@@ -131,6 +133,10 @@ func (d *Discovery) Start(ctx context.Context, cidr string) error {
 				d.Found = append(d.Found, Found{IP: ip, MAC: mac, Hostname: reverseName(ip)})
 			}
 		}
+		for i := range d.Found {
+			d.Found[i].Vendor = Vendor(d.Found[i].MAC)
+			d.Found[i].Kind = vendorType(d.Found[i].Vendor)
+		}
 		sort.Slice(d.Found, func(a, b int) bool { return ipLess(d.Found[a].IP, d.Found[b].IP) })
 		d.Running = false
 		d.Finished = time.Now().UTC()
@@ -193,7 +199,11 @@ func reverseName(ip string) string {
 	if err != nil || len(names) == 0 {
 		return ""
 	}
-	return strings.TrimSuffix(names[0], ".")
+	name := strings.TrimSuffix(names[0], ".")
+	if net.ParseIP(name) != nil || strings.HasSuffix(name, ".in-addr.arpa") {
+		return "" // some routers answer with the address itself
+	}
+	return name
 }
 
 var macRe = regexp.MustCompile(`(?i)([0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}`)

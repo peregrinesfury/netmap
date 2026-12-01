@@ -97,3 +97,16 @@ func TestMACParsing(t *testing.T) {
 		t.Error(padMAC("a:b:c:d:e:f"))
 	}
 }
+
+func TestVendor(t *testing.T) {
+	cases := map[string]string{"b8:27:eb:11:22:33": "Raspberry Pi Foundation", "00-15-5D-01-02-03": "Microsoft Hyper-V (virtual machine)",
+		"da:a1:19:00:00:01": "Private address (phone, tablet or laptop)", "zz": ""}
+	for mac, want := range cases {
+		if got := Vendor(mac); got != want {
+			t.Errorf("%s: got %q want %q", mac, got, want)
+		}
+	}
+	if vendorType("Ubiquiti") != "ap" || vendorType("Espressif") != "iot" || vendorType("Private address (phone, tablet or laptop)") != "phone" {
+		t.Error("vendorType guesses wrong")
+	}
+}

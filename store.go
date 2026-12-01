@@ -155,6 +155,9 @@ func (s *Store) SetHostKey(addr, fp string) error {
 
 func (s *Store) normalize(d *Data) error {
 	d.Version = 1
+	if d.Settings.Title == "" || d.Settings.Title == "Eyrie home network" { // first test build used the wrong name
+		d.Settings.Title = "Home network"
+	}
 	if d.Settings.Title == "" {
 		d.Settings.Title = "Netmap"
 	}

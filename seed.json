@@ -1,7 +1,7 @@
 {
  "version": 1,
  "settings": {
-  "title": "Eyrie home network",
+  "title": "Home network",
   "scanSubnets": [
    "192.168.1.0/24"
   ],

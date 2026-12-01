@@ -9,7 +9,7 @@ Much lighter than NetBox or SolarWinds: one program, one data file, nothing else
 - **Live status**: every minute each live device is checked (its TCP ports and connect buttons, or a ping). Green/red dots on the map and table, with response times.
 - **Discover**: scans a range such as `192.168.1.0/24`, lists what answers with its MAC address and open ports, fills in MACs for devices you already have, spots a device that changed IP, and adds new ones in a click.
 
-It comes filled in with the Eyrie home network: the current Optimum/game-NUC setup plus everything planned in the rollout checklist (M200, E3800, NUC C with Home Assistant, Headscale and Netmap itself, the other NUCs, APs and the OPNsense box).
+It comes filled in with Jason's home network: the current Optimum/game-NUC setup plus everything planned in the rollout checklist (M200, E3800, NUC C with Home Assistant, Headscale and Netmap itself, the other NUCs, APs and the OPNsense box).
 
 ## Running it
 

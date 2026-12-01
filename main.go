@@ -278,10 +278,25 @@ func (app *App) handlePassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (app *App) handleGetData(w http.ResponseWriter, r *http.Request) {
-	d := app.store.Get()
+// dataView is what the page gets: the data plus the maker of each MAC address.
+type dataView struct {
+	Data
+	Vendors map[string]string `json:"vendors"`
+}
+
+func viewOf(d Data) dataView {
 	d.HostKeys = nil
-	writeJSON(w, d)
+	v := dataView{Data: d, Vendors: map[string]string{}}
+	for _, dev := range d.Devices {
+		if dev.MAC != "" {
+			v.Vendors[dev.MAC] = Vendor(dev.MAC)
+		}
+	}
+	return v
+}
+
+func (app *App) handleGetData(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, viewOf(app.store.Get()))
 }
 
 func (app *App) handlePutData(w http.ResponseWriter, r *http.Request) {
@@ -295,9 +310,7 @@ func (app *App) handlePutData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app.checker.Kick()
-	out := app.store.Get()
-	out.HostKeys = nil
-	writeJSON(w, out)
+	writeJSON(w, viewOf(app.store.Get()))
 }
 
 func (app *App) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +367,7 @@ func (app *App) handleCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv")
 	w.Header().Set("Content-Disposition", `attachment; filename="netmap-inventory.csv"`)
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"Name", "Type", "State", "IP", "MAC", "Hostname", "Zone", "Runs on", "Model", "Location", "Ports", "Connections", "Notes"})
+	_ = cw.Write([]string{"Name", "Type", "State", "IP", "MAC", "Maker", "Hostname", "Zone", "Runs on", "Model", "Location", "Ports", "Connections", "Notes"})
 	for _, dev := range d.Devices {
 		var ports, svcs []string
 		for _, p := range dev.Ports {
@@ -374,7 +387,7 @@ func (app *App) handleCSV(w http.ResponseWriter, r *http.Request) {
 		for _, s := range dev.Services {
 			svcs = append(svcs, s.Kind+": "+s.Name)
 		}
-		_ = cw.Write([]string{dev.Name, dev.Type, dev.State, dev.IP, dev.MAC, dev.Hostname, dev.Zone, names[dev.Parent],
+		_ = cw.Write([]string{dev.Name, dev.Type, dev.State, dev.IP, dev.MAC, Vendor(dev.MAC), dev.Hostname, dev.Zone, names[dev.Parent],
 			dev.Model, dev.Location, strings.Join(ports, "; "), strings.Join(svcs, "; "), dev.Notes})
 	}
 	cw.Flush()
