@@ -1,0 +1,5 @@
+/dist/
+/netmap-data/
+/netmap
+/netmap.exe
+*.tmp
